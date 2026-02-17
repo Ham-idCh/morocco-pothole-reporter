@@ -29,10 +29,13 @@ const Index = () => {
   }, []);
 
   const handleNewReport = useCallback(
-    (data: { title: string; description: string; category: ReportCategory }) => {
+    (data: { title: string; description: string; category: ReportCategory; imageUrls?: string[] }) => {
       const newReport: Report = {
         id: Date.now().toString(),
-        ...data,
+        title: data.title,
+        description: data.description,
+        category: data.category,
+        imageUrls: data.imageUrls,
         status: "new",
         lat: clickedPosition?.lat || 33.5731,
         lng: clickedPosition?.lng || -7.5898,
