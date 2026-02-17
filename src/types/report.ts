@@ -18,7 +18,7 @@ export interface Report {
   lat: number;
   lng: number;
   region: string;
-  imageUrl?: string;
+  imageUrls?: string[];
   votes: number;
   hasVoted: boolean;
   createdAt: Date;

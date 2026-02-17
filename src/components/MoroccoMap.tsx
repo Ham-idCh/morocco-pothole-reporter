@@ -111,7 +111,6 @@ export default function MoroccoMap({
             geoJson.resetStyle();
           },
           click: (e) => {
-            L.DomEvent.stopPropagation(e);
             if (selectedRegionRef.current === regionName) {
               onRegionSelect(null);
               map.flyTo([29.5, -7.5], 6, { duration: 0.8 });
