@@ -1,5 +1,4 @@
-import { useRef, useState } from "react";
-import { MapContainer, TileLayer, GeoJSON, Marker, Popup, useMap, useMapEvents } from "react-leaflet";
+import { useRef, useEffect, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import moroccoRegions from "@/data/morocco-regions.json";
@@ -32,83 +31,6 @@ function createCategoryIcon(category: string) {
   });
 }
 
-function MapClickHandler({ onClick }: { onClick?: (lat: number, lng: number) => void }) {
-  useMapEvents({
-    click(e) {
-      onClick?.(e.latlng.lat, e.latlng.lng);
-    },
-  });
-  return null;
-}
-
-function RegionLayer({
-  selectedRegion,
-  onRegionSelect,
-}: {
-  selectedRegion: string | null;
-  onRegionSelect: (region: string | null) => void;
-}) {
-  const map = useMap();
-  const geoJsonRef = useRef<L.GeoJSON | null>(null);
-
-  const style = (feature: any) => {
-    const isSelected = feature?.properties?.region === selectedRegion;
-    return {
-      fillColor: isSelected ? "hsl(150, 55%, 28%)" : "hsl(150, 55%, 40%)",
-      weight: isSelected ? 3 : 1.5,
-      opacity: 1,
-      color: isSelected ? "hsl(0, 72%, 45%)" : "hsl(0, 0%, 100%)",
-      fillOpacity: isSelected ? 0.45 : 0.2,
-    };
-  };
-
-  const onEachFeature = (feature: any, layer: L.Layer) => {
-    const regionName = feature.properties.region;
-    layer.bindTooltip(regionName, {
-      permanent: false,
-      direction: "center",
-      className: "region-tooltip",
-    });
-    (layer as any).on({
-      mouseover: (e: any) => {
-        const l = e.target;
-        if (regionName !== selectedRegion) {
-          l.setStyle({ fillOpacity: 0.35, weight: 2 });
-        }
-      },
-      mouseout: () => {
-        if (geoJsonRef.current) {
-          geoJsonRef.current.resetStyle();
-        }
-      },
-      click: () => {
-        if (selectedRegion === regionName) {
-          onRegionSelect(null);
-          map.flyTo([29.5, -7.5], 5.5, { duration: 0.8 });
-        } else {
-          onRegionSelect(regionName);
-          const bounds = (layer as any).getBounds?.();
-          if (bounds) {
-            map.flyToBounds(bounds, { padding: [50, 50], duration: 0.8 });
-          }
-        }
-      },
-    });
-  };
-
-  return (
-    <GeoJSON
-      key={selectedRegion || "all"}
-      ref={(ref) => {
-        geoJsonRef.current = ref;
-      }}
-      data={moroccoRegions as any}
-      style={style}
-      onEachFeature={onEachFeature}
-    />
-  );
-}
-
 export default function MoroccoMap({
   reports,
   selectedRegion,
@@ -116,39 +38,128 @@ export default function MoroccoMap({
   onMapClick,
   onReportSelect,
 }: MoroccoMapProps) {
+  const mapContainerRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<L.Map | null>(null);
+  const geoJsonRef = useRef<L.GeoJSON | null>(null);
+  const markersRef = useRef<L.LayerGroup | null>(null);
+  const selectedRegionRef = useRef(selectedRegion);
+
+  selectedRegionRef.current = selectedRegion;
+
+  // Initialize map
+  useEffect(() => {
+    if (!mapContainerRef.current || mapRef.current) return;
+
+    const map = L.map(mapContainerRef.current, {
+      center: [29.5, -7.5],
+      zoom: 6,
+      zoomControl: false,
+      attributionControl: false,
+    });
+
+    L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png").addTo(map);
+
+    mapRef.current = map;
+    markersRef.current = L.layerGroup().addTo(map);
+
+    // Map click handler
+    map.on("click", (e: L.LeafletMouseEvent) => {
+      onMapClick?.(e.latlng.lat, e.latlng.lng);
+    });
+
+    return () => {
+      map.remove();
+      mapRef.current = null;
+    };
+  }, []);
+
+  // GeoJSON layer
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    if (geoJsonRef.current) {
+      map.removeLayer(geoJsonRef.current);
+    }
+
+    const geoJson = L.geoJSON(moroccoRegions as any, {
+      style: (feature) => {
+        const isSelected = feature?.properties?.region === selectedRegion;
+        return {
+          fillColor: isSelected ? "hsl(150, 55%, 28%)" : "hsl(150, 55%, 40%)",
+          weight: isSelected ? 3 : 1.5,
+          opacity: 1,
+          color: isSelected ? "hsl(0, 72%, 45%)" : "hsl(0, 0%, 100%)",
+          fillOpacity: isSelected ? 0.45 : 0.2,
+        };
+      },
+      onEachFeature: (feature, layer) => {
+        const regionName = feature.properties.region;
+        layer.bindTooltip(regionName, {
+          permanent: false,
+          direction: "center",
+          className: "region-tooltip",
+        });
+        layer.on({
+          mouseover: (e) => {
+            const l = e.target;
+            if (regionName !== selectedRegionRef.current) {
+              l.setStyle({ fillOpacity: 0.35, weight: 2 });
+            }
+          },
+          mouseout: () => {
+            geoJson.resetStyle();
+          },
+          click: (e) => {
+            L.DomEvent.stopPropagation(e);
+            if (selectedRegionRef.current === regionName) {
+              onRegionSelect(null);
+              map.flyTo([29.5, -7.5], 6, { duration: 0.8 });
+            } else {
+              onRegionSelect(regionName);
+              const bounds = (layer as any).getBounds?.();
+              if (bounds) {
+                map.flyToBounds(bounds, { padding: [50, 50], duration: 0.8 });
+              }
+            }
+          },
+        });
+      },
+    }).addTo(map);
+
+    geoJsonRef.current = geoJson;
+  }, [selectedRegion, onRegionSelect]);
+
+  // Markers
+  useEffect(() => {
+    const markers = markersRef.current;
+    if (!markers) return;
+
+    markers.clearLayers();
+
+    reports.forEach((report) => {
+      const marker = L.marker([report.lat, report.lng], {
+        icon: createCategoryIcon(report.category),
+      });
+
+      marker.bindPopup(`
+        <div style="text-align:right;direction:rtl;">
+          <p style="font-weight:600;font-size:14px;margin:0;">${report.title}</p>
+          <p style="font-size:12px;color:#888;margin:4px 0;">
+            ${categoryLabels[report.category]} • ${statusLabels[report.status]}
+          </p>
+          <p style="font-size:12px;margin:0;">👍 ${report.votes} تصويت</p>
+        </div>
+      `);
+
+      marker.on("click", () => onReportSelect?.(report));
+      marker.addTo(markers);
+    });
+  }, [reports, onReportSelect]);
+
   return (
     <div className="relative h-full w-full overflow-hidden rounded-xl border border-border shadow-lg">
-      <MapContainer
-        center={[29.5, -7.5]}
-        zoom={5.5}
-        className="h-full w-full"
-        zoomControl={false}
-        attributionControl={false}
-      >
-        <TileLayer url="https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png" />
-        <RegionLayer selectedRegion={selectedRegion} onRegionSelect={onRegionSelect} />
-        <MapClickHandler onClick={onMapClick} />
-        {reports.map((report) => (
-          <Marker
-            key={report.id}
-            position={[report.lat, report.lng]}
-            icon={createCategoryIcon(report.category)}
-            eventHandlers={{
-              click: () => onReportSelect?.(report),
-            }}
-          >
-            <Popup>
-              <div className="text-right" dir="rtl">
-                <p className="font-semibold text-sm">{report.title}</p>
-                <p className="text-xs text-muted-foreground mt-1">
-                  {categoryLabels[report.category]} • {statusLabels[report.status]}
-                </p>
-                <p className="text-xs mt-1">👍 {report.votes} تصويت</p>
-              </div>
-            </Popup>
-          </Marker>
-        ))}
-      </MapContainer>
+      <div ref={mapContainerRef} className="h-full w-full" />
       {selectedRegion && (
         <div className="absolute top-4 right-4 z-[1000] bg-card/90 backdrop-blur-sm rounded-lg px-4 py-2 shadow-md border border-border">
           <div className="flex items-center gap-2" dir="rtl">
