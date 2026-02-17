@@ -54,7 +54,6 @@ const Index = () => {
 
   const handleMapClick = useCallback((lat: number, lng: number) => {
     setClickedPosition({ lat, lng });
-    setShowReportForm(true);
   }, []);
 
   const handleReportClick = useCallback(
