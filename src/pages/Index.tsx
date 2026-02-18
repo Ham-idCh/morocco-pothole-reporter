@@ -29,7 +29,7 @@ const Index = () => {
   }, []);
 
   const handleNewReport = useCallback(
-    (data: { title: string; description: string; category: ReportCategory; imageUrls?: string[] }) => {
+    (data: { title: string; description: string; category: ReportCategory; region?: string; province?: string; municipality?: string; imageUrls?: string[] }) => {
       const newReport: Report = {
         id: Date.now().toString(),
         title: data.title,
@@ -39,7 +39,9 @@ const Index = () => {
         status: "new",
         lat: clickedPosition?.lat || 33.5731,
         lng: clickedPosition?.lng || -7.5898,
-        region: selectedRegion || "Casablanca-Settat",
+        region: data.region || selectedRegion || "Casablanca-Settat",
+        province: data.province,
+        municipality: data.municipality,
         votes: 0,
         hasVoted: false,
         createdAt: new Date(),
@@ -109,6 +111,7 @@ const Index = () => {
           setClickedPosition(null);
         }}
         onSubmit={handleNewReport}
+        selectedRegion={selectedRegion}
       />
     </div>
   );

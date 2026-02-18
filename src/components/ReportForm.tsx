@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { Camera, MapPin, Send, X, ImagePlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ReportCategory, categoryLabels, categoryIcons } from "@/types/report";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { getRegions, getProvinces, getMunicipalities } from "@/data/morocco-admin";
 
 interface ReportFormProps {
   open: boolean;
@@ -15,16 +16,47 @@ interface ReportFormProps {
     title: string;
     description: string;
     category: ReportCategory;
+    region?: string;
+    province?: string;
+    municipality?: string;
     imageUrls?: string[];
   }) => void;
+  selectedRegion?: string | null;
 }
 
-export default function ReportForm({ open, onClose, onSubmit }: ReportFormProps) {
+export default function ReportForm({ open, onClose, onSubmit, selectedRegion }: ReportFormProps) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState<ReportCategory | "">("");
+  const [region, setRegion] = useState("");
+  const [province, setProvince] = useState("");
+  const [municipality, setMunicipality] = useState("");
   const [images, setImages] = useState<string[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const regions = getRegions();
+  const provinces = region ? getProvinces(region) : [];
+  const municipalities = region && province ? getMunicipalities(region, province) : [];
+
+  // Sync with map-selected region
+  useEffect(() => {
+    if (selectedRegion && regions.includes(selectedRegion)) {
+      setRegion(selectedRegion);
+      setProvince("");
+      setMunicipality("");
+    }
+  }, [selectedRegion, open]);
+
+  const handleRegionChange = (val: string) => {
+    setRegion(val);
+    setProvince("");
+    setMunicipality("");
+  };
+
+  const handleProvinceChange = (val: string) => {
+    setProvince(val);
+    setMunicipality("");
+  };
 
   const handleImageAdd = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
@@ -51,11 +83,17 @@ export default function ReportForm({ open, onClose, onSubmit }: ReportFormProps)
       title,
       description,
       category: category as ReportCategory,
+      region: region || undefined,
+      province: province || undefined,
+      municipality: municipality || undefined,
       imageUrls: images.length > 0 ? images : undefined,
     });
     setTitle("");
     setDescription("");
     setCategory("");
+    setRegion("");
+    setProvince("");
+    setMunicipality("");
     setImages([]);
     onClose();
   };
@@ -100,13 +138,68 @@ export default function ReportForm({ open, onClose, onSubmit }: ReportFormProps)
               </SelectContent>
             </Select>
           </div>
+
+          {/* Administrative Location */}
+          <div className="space-y-3 p-3 rounded-lg bg-muted/30 border border-border">
+            <Label className="flex items-center gap-2 text-sm font-semibold">
+              <MapPin className="h-4 w-4" />
+              الموقع الإداري
+            </Label>
+            
+            <div className="space-y-2">
+              <Label htmlFor="region" className="text-xs text-muted-foreground">الجهة</Label>
+              <Select value={region} onValueChange={handleRegionChange}>
+                <SelectTrigger>
+                  <SelectValue placeholder="اختر الجهة" />
+                </SelectTrigger>
+                <SelectContent>
+                  {regions.map((r) => (
+                    <SelectItem key={r} value={r}>{r}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {provinces.length > 0 && (
+              <div className="space-y-2">
+                <Label htmlFor="province" className="text-xs text-muted-foreground">العمالة / الإقليم</Label>
+                <Select value={province} onValueChange={handleProvinceChange}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="اختر العمالة" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {provinces.map((p) => (
+                      <SelectItem key={p} value={p}>{p}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+
+            {municipalities.length > 0 && (
+              <div className="space-y-2">
+                <Label htmlFor="municipality" className="text-xs text-muted-foreground">الجماعة / المقاطعة</Label>
+                <Select value={municipality} onValueChange={setMunicipality}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="اختر الجماعة" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {municipalities.map((m) => (
+                      <SelectItem key={m} value={m}>{m}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+          </div>
+
           <div className="space-y-2">
             <Label htmlFor="description">وصف المشكل</Label>
             <Textarea
               id="description"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="صف المشكل بالتفصيل..."
+              placeholder="صف المشكل بالتفصيل (مثل: زنقة X، شارع Y...)"
               rows={3}
               required
             />
@@ -156,7 +249,7 @@ export default function ReportForm({ open, onClose, onSubmit }: ReportFormProps)
           <div className="flex items-center gap-2 p-3 rounded-lg bg-muted/50 border border-border">
             <MapPin className="h-4 w-4 text-muted-foreground shrink-0" />
             <span className="text-xs text-muted-foreground">
-              انقر على الخريطة لتحديد موقع المشكل
+              انقر على الخريطة لتحديد الموقع الدقيق على الخريطة
             </span>
           </div>
           <div className="flex gap-2 justify-end">
