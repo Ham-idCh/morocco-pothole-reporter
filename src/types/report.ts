@@ -18,6 +18,8 @@ export interface Report {
   lat: number;
   lng: number;
   region: string;
+  province?: string;
+  municipality?: string;
   imageUrls?: string[];
   votes: number;
   hasVoted: boolean;
