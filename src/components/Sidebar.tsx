@@ -1,6 +1,8 @@
 import { useState, useMemo } from "react";
+import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
-import { Plus, Search, Filter, ChevronDown, BarChart3, MapPin } from "lucide-react";
+import { Plus, Search, Filter, ChevronDown, BarChart3, MapPin, LogIn, LayoutDashboard } from "lucide-react";
+import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Report, ReportCategory, categoryLabels } from "@/types/report";
@@ -24,6 +26,8 @@ export default function Sidebar({
 }: SidebarProps) {
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
+  const navigate = useNavigate();
+  const { user, isAdmin } = useAuth();
 
   const filteredReports = useMemo(() => {
     return reports
@@ -52,10 +56,26 @@ export default function Sidebar({
               <p className="text-[10px] text-muted-foreground">صوتك يصنع الفرق</p>
             </div>
           </div>
-          <Button size="sm" onClick={onNewReport} className="gap-1">
-            <Plus className="h-4 w-4" />
-            بلاغ جديد
-          </Button>
+          <div className="flex items-center gap-1">
+            {user ? (
+              <>
+                {isAdmin && (
+                  <Button size="sm" variant="outline" onClick={() => navigate("/dashboard")} className="gap-1">
+                    <LayoutDashboard className="h-4 w-4" />
+                  </Button>
+                )}
+                <Button size="sm" onClick={onNewReport} className="gap-1">
+                  <Plus className="h-4 w-4" />
+                  بلاغ
+                </Button>
+              </>
+            ) : (
+              <Button size="sm" variant="outline" onClick={() => navigate("/auth")} className="gap-1">
+                <LogIn className="h-4 w-4" />
+                دخول
+              </Button>
+            )}
+          </div>
         </div>
 
         {/* Stats */}
