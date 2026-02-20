@@ -12,13 +12,16 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   BarChart3, Users, FileText, MapPin, LogOut, Search, ChevronRight,
-  Trash2, Eye, TrendingUp, AlertTriangle, CheckCircle, Clock
+  Trash2, Eye, TrendingUp, AlertTriangle, CheckCircle, Clock, Edit2, Save, X
 } from "lucide-react";
 import { categoryLabels, categoryIcons, statusLabels, statusColors } from "@/types/report";
+import { getRegions, getProvinces, getMunicipalities } from "@/data/morocco-admin";
 import {
   ChartContainer, ChartTooltip, ChartTooltipContent,
 } from "@/components/ui/chart";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, PieChart, Pie, Cell, ResponsiveContainer } from "recharts";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
 
 type DbReport = {
   id: string;
@@ -122,6 +125,47 @@ export default function Dashboard() {
       toast.success("تم تحديث الدور");
     }
   };
+
+  // Location editing state
+  const [editingReport, setEditingReport] = useState<DbReport | null>(null);
+  const [editRegion, setEditRegion] = useState("");
+  const [editProvince, setEditProvince] = useState("");
+  const [editMunicipality, setEditMunicipality] = useState("");
+
+  const editRegions = getRegions();
+  const editProvinces = editRegion ? getProvinces(editRegion) : [];
+  const editMunicipalities = editRegion && editProvince ? getMunicipalities(editRegion, editProvince) : [];
+
+  const openLocationEditor = (report: DbReport) => {
+    setEditingReport(report);
+    setEditRegion(report.region || "");
+    setEditProvince(report.province || "");
+    setEditMunicipality(report.municipality || "");
+  };
+
+  const saveLocation = async () => {
+    if (!editingReport) return;
+    const { error } = await supabase
+      .from("reports")
+      .update({ region: editRegion, province: editProvince || null, municipality: editMunicipality || null })
+      .eq("id", editingReport.id);
+    if (error) {
+      toast.error("فشل تحديث الموقع الإداري");
+    } else {
+      setReports((prev) =>
+        prev.map((r) =>
+          r.id === editingReport.id
+            ? { ...r, region: editRegion, province: editProvince || null, municipality: editMunicipality || null }
+            : r
+        )
+      );
+      toast.success("تم تحديث الموقع الإداري");
+      setEditingReport(null);
+    }
+  };
+
+  // Report detail view
+  const [viewingReport, setViewingReport] = useState<DbReport | null>(null);
 
   const filteredReports = useMemo(() => {
     return reports.filter((r) => {
@@ -301,7 +345,19 @@ export default function Dashboard() {
                               <p className="text-xs text-muted-foreground line-clamp-1">{report.description}</p>
                             </div>
                           </TableCell>
-                          <TableCell className="text-sm">{report.region}</TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-1">
+                              <span className="text-sm">{report.region}</span>
+                              <Button variant="ghost" size="sm" className="h-6 w-6 p-0" onClick={() => openLocationEditor(report)}>
+                                <Edit2 className="h-3 w-3 text-muted-foreground" />
+                              </Button>
+                            </div>
+                            {(report.province || report.municipality) && (
+                              <p className="text-[10px] text-muted-foreground">
+                                {[report.province, report.municipality].filter(Boolean).join(" ← ")}
+                              </p>
+                            )}
+                          </TableCell>
                           <TableCell>
                             <span className="text-sm">
                               {categoryIcons[report.category as keyof typeof categoryIcons]}{" "}
@@ -328,14 +384,19 @@ export default function Dashboard() {
                             {new Date(report.created_at).toLocaleDateString("ar-MA")}
                           </TableCell>
                           <TableCell>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="text-destructive hover:text-destructive"
-                              onClick={() => deleteReport(report.id)}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
+                            <div className="flex items-center gap-1">
+                              <Button variant="ghost" size="sm" onClick={() => setViewingReport(report)}>
+                                <Eye className="h-4 w-4" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="text-destructive hover:text-destructive"
+                                onClick={() => deleteReport(report.id)}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </div>
                           </TableCell>
                         </TableRow>
                       ))
@@ -464,6 +525,116 @@ export default function Dashboard() {
           </TabsContent>
         </Tabs>
       </div>
+
+      {/* Location Edit Dialog */}
+      <Dialog open={!!editingReport} onOpenChange={() => setEditingReport(null)}>
+        <DialogContent className="sm:max-w-md" dir="rtl">
+          <DialogHeader>
+            <DialogTitle className="text-right flex items-center gap-2">
+              <MapPin className="h-5 w-5" />
+              تعديل الموقع الإداري
+            </DialogTitle>
+          </DialogHeader>
+          {editingReport && (
+            <div className="space-y-4">
+              <p className="text-sm text-muted-foreground">البلاغ: {editingReport.title}</p>
+              <div className="space-y-3 p-3 rounded-lg bg-muted/30 border border-border">
+                <div className="space-y-2">
+                  <Label className="text-xs">الجهة</Label>
+                  <Select value={editRegion} onValueChange={(v) => { setEditRegion(v); setEditProvince(""); setEditMunicipality(""); }}>
+                    <SelectTrigger><SelectValue placeholder="اختر الجهة" /></SelectTrigger>
+                    <SelectContent>
+                      {editRegions.map((r) => <SelectItem key={r} value={r}>{r}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+                {editProvinces.length > 0 && (
+                  <div className="space-y-2">
+                    <Label className="text-xs">العمالة / الإقليم</Label>
+                    <Select value={editProvince} onValueChange={(v) => { setEditProvince(v); setEditMunicipality(""); }}>
+                      <SelectTrigger><SelectValue placeholder="اختر العمالة" /></SelectTrigger>
+                      <SelectContent>
+                        {editProvinces.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+                {editMunicipalities.length > 0 && (
+                  <div className="space-y-2">
+                    <Label className="text-xs">الجماعة / المقاطعة</Label>
+                    <Select value={editMunicipality} onValueChange={setEditMunicipality}>
+                      <SelectTrigger><SelectValue placeholder="اختر الجماعة" /></SelectTrigger>
+                      <SelectContent>
+                        {editMunicipalities.map((m) => <SelectItem key={m} value={m}>{m}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+              </div>
+              <div className="flex gap-2 justify-end">
+                <Button variant="outline" onClick={() => setEditingReport(null)}>إلغاء</Button>
+                <Button onClick={saveLocation} disabled={!editRegion}>
+                  <Save className="h-4 w-4 ml-1" />
+                  حفظ
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Report Detail Dialog (Admin) */}
+      <Dialog open={!!viewingReport} onOpenChange={() => setViewingReport(null)}>
+        <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto" dir="rtl">
+          <DialogHeader>
+            <DialogTitle className="text-right flex items-center gap-2">
+              {viewingReport && (
+                <>
+                  <span className="text-xl">{categoryIcons[viewingReport.category as keyof typeof categoryIcons]}</span>
+                  <span>{viewingReport.title}</span>
+                </>
+              )}
+            </DialogTitle>
+          </DialogHeader>
+          {viewingReport && (
+            <div className="space-y-4">
+              <div className="flex items-center gap-2 flex-wrap">
+                <Badge variant="outline">
+                  {categoryLabels[viewingReport.category as keyof typeof categoryLabels]}
+                </Badge>
+                <Badge className={`border-0 ${statusColors[viewingReport.status as keyof typeof statusColors]}`}>
+                  {statusLabels[viewingReport.status as keyof typeof statusLabels]}
+                </Badge>
+              </div>
+              <p className="text-sm leading-relaxed">{viewingReport.description}</p>
+              {viewingReport.image_urls && viewingReport.image_urls.length > 0 && (
+                <div className="grid grid-cols-3 gap-2">
+                  {viewingReport.image_urls.map((url, i) => (
+                    <a key={i} href={url} target="_blank" rel="noopener noreferrer" className="rounded-lg overflow-hidden border border-border aspect-square block">
+                      <img src={url} alt={`صورة ${i + 1}`} className="w-full h-full object-cover" />
+                    </a>
+                  ))}
+                </div>
+              )}
+              <div className="space-y-2 p-3 rounded-lg bg-muted/30 border border-border text-sm">
+                <div className="flex items-center gap-2">
+                  <MapPin className="h-4 w-4 text-muted-foreground" />
+                  <span>{viewingReport.region}</span>
+                  {viewingReport.province && <span className="text-muted-foreground">← {viewingReport.province}</span>}
+                  {viewingReport.municipality && <span className="text-muted-foreground">← {viewingReport.municipality}</span>}
+                </div>
+                <div className="flex items-center gap-2">
+                  <Clock className="h-4 w-4 text-muted-foreground" />
+                  <span className="text-muted-foreground">{new Date(viewingReport.created_at).toLocaleDateString("ar-MA")}</span>
+                </div>
+                <div className="text-xs text-muted-foreground">
+                  الكاتب: {viewingReport.author_name} | الإحداثيات: {viewingReport.lat.toFixed(4)}, {viewingReport.lng.toFixed(4)}
+                </div>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
