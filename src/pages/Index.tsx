@@ -3,6 +3,7 @@ import { motion } from "framer-motion";
 import MoroccoMap from "@/components/MoroccoMap";
 import Sidebar from "@/components/Sidebar";
 import ReportForm from "@/components/ReportForm";
+import ReportDetailDialog from "@/components/ReportDetailDialog";
 import { mockReports } from "@/data/mock-reports";
 import { Report, ReportCategory } from "@/types/report";
 import { toast } from "@/components/ui/sonner";
@@ -13,6 +14,7 @@ const Index = () => {
   const [showReportForm, setShowReportForm] = useState(false);
   const [clickedPosition, setClickedPosition] = useState<{ lat: number; lng: number } | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [selectedReport, setSelectedReport] = useState<Report | null>(null);
 
   const handleVote = useCallback((id: string) => {
     setReports((prev) =>
@@ -60,7 +62,7 @@ const Index = () => {
 
   const handleReportClick = useCallback(
     (report: Report) => {
-      // Could open a detail view
+      setSelectedReport(report);
     },
     []
   );
@@ -112,6 +114,14 @@ const Index = () => {
         }}
         onSubmit={handleNewReport}
         selectedRegion={selectedRegion}
+      />
+
+      {/* Report Detail */}
+      <ReportDetailDialog
+        report={selectedReport}
+        open={!!selectedReport}
+        onClose={() => setSelectedReport(null)}
+        onVote={handleVote}
       />
     </div>
   );
