@@ -1,6 +1,7 @@
 import { useRef, useEffect, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import "leaflet.heat";
 import moroccoRegions from "@/data/morocco-regions.json";
 import { Report, categoryIcons, categoryLabels, statusLabels } from "@/types/report";
 
@@ -18,6 +19,7 @@ interface MoroccoMapProps {
   onRegionSelect: (region: string | null) => void;
   onMapClick?: (lat: number, lng: number) => void;
   onReportSelect?: (report: Report) => void;
+  showHeatmap?: boolean;
 }
 
 function createCategoryIcon(category: string) {
@@ -37,11 +39,13 @@ export default function MoroccoMap({
   onRegionSelect,
   onMapClick,
   onReportSelect,
+  showHeatmap = false,
 }: MoroccoMapProps) {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const geoJsonRef = useRef<L.GeoJSON | null>(null);
   const markersRef = useRef<L.LayerGroup | null>(null);
+  const heatLayerRef = useRef<any>(null);
   const selectedRegionRef = useRef(selectedRegion);
 
   selectedRegionRef.current = selectedRegion;
@@ -62,7 +66,6 @@ export default function MoroccoMap({
     mapRef.current = map;
     markersRef.current = L.layerGroup().addTo(map);
 
-    // Map click handler
     map.on("click", (e: L.LeafletMouseEvent) => {
       onMapClick?.(e.latlng.lat, e.latlng.lng);
     });
@@ -136,6 +139,8 @@ export default function MoroccoMap({
 
     markers.clearLayers();
 
+    if (showHeatmap) return; // Hide markers when heatmap is on
+
     reports.forEach((report) => {
       const marker = L.marker([report.lat, report.lng], {
         icon: createCategoryIcon(report.category),
@@ -154,7 +159,41 @@ export default function MoroccoMap({
       marker.on("click", () => onReportSelect?.(report));
       marker.addTo(markers);
     });
-  }, [reports, onReportSelect]);
+  }, [reports, onReportSelect, showHeatmap]);
+
+  // Heatmap layer
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    // Remove existing heat layer
+    if (heatLayerRef.current) {
+      map.removeLayer(heatLayerRef.current);
+      heatLayerRef.current = null;
+    }
+
+    if (showHeatmap && reports.length > 0) {
+      const heatData: [number, number, number][] = reports.map((r) => [
+        r.lat,
+        r.lng,
+        Math.max(r.votes, 1) * 0.5,
+      ]);
+
+      heatLayerRef.current = (L as any).heatLayer(heatData, {
+        radius: 30,
+        blur: 20,
+        maxZoom: 12,
+        max: Math.max(...reports.map((r) => r.votes), 10),
+        gradient: {
+          0.2: "#ffffb2",
+          0.4: "#fed976",
+          0.6: "#feb24c",
+          0.8: "#f03b20",
+          1.0: "#bd0026",
+        },
+      }).addTo(map);
+    }
+  }, [reports, showHeatmap]);
 
   return (
     <div className="relative h-full w-full overflow-hidden rounded-xl border border-border shadow-lg">

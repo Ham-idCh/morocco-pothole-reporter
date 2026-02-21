@@ -4,72 +4,41 @@ import MoroccoMap from "@/components/MoroccoMap";
 import Sidebar from "@/components/Sidebar";
 import ReportForm from "@/components/ReportForm";
 import ReportDetailDialog from "@/components/ReportDetailDialog";
-import { mockReports } from "@/data/mock-reports";
+import SiteBugReport from "@/components/SiteBugReport";
+import { useReports } from "@/hooks/useReports";
 import { Report, ReportCategory } from "@/types/report";
-import { toast } from "@/components/ui/sonner";
 
 const Index = () => {
-  const [reports, setReports] = useState<Report[]>(mockReports);
+  const { reports, handleVote, createReport } = useReports();
   const [selectedRegion, setSelectedRegion] = useState<string | null>(null);
   const [showReportForm, setShowReportForm] = useState(false);
   const [clickedPosition, setClickedPosition] = useState<{ lat: number; lng: number } | null>(null);
-  const [sidebarOpen, setSidebarOpen] = useState(true);
   const [selectedReport, setSelectedReport] = useState<Report | null>(null);
-
-  const handleVote = useCallback((id: string) => {
-    setReports((prev) =>
-      prev.map((r) =>
-        r.id === id
-          ? {
-              ...r,
-              votes: r.hasVoted ? r.votes - 1 : r.votes + 1,
-              hasVoted: !r.hasVoted,
-            }
-          : r
-      )
-    );
-  }, []);
+  const [showHeatmap, setShowHeatmap] = useState(false);
 
   const handleNewReport = useCallback(
     (data: { title: string; description: string; category: ReportCategory; region?: string; province?: string; municipality?: string; imageUrls?: string[] }) => {
-      const newReport: Report = {
-        id: Date.now().toString(),
-        title: data.title,
-        description: data.description,
-        category: data.category,
-        imageUrls: data.imageUrls,
-        status: "new",
+      createReport({
+        ...data,
         lat: clickedPosition?.lat || 33.5731,
         lng: clickedPosition?.lng || -7.5898,
-        region: data.region || selectedRegion || "Casablanca-Settat",
-        province: data.province,
-        municipality: data.municipality,
-        votes: 0,
-        hasVoted: false,
-        createdAt: new Date(),
-        authorName: "مستخدم مجهول",
-      };
-      setReports((prev) => [newReport, ...prev]);
+      });
       setClickedPosition(null);
-      toast.success("تم إرسال البلاغ بنجاح! 🎉");
+      setShowReportForm(false);
     },
-    [clickedPosition, selectedRegion]
+    [clickedPosition, createReport]
   );
 
   const handleMapClick = useCallback((lat: number, lng: number) => {
     setClickedPosition({ lat, lng });
   }, []);
 
-  const handleReportClick = useCallback(
-    (report: Report) => {
-      setSelectedReport(report);
-    },
-    []
-  );
+  const handleReportClick = useCallback((report: Report) => {
+    setSelectedReport(report);
+  }, []);
 
   return (
     <div className="flex h-screen w-screen overflow-hidden">
-      {/* Sidebar */}
       <motion.div
         initial={{ x: 100, opacity: 0 }}
         animate={{ x: 0, opacity: 1 }}
@@ -84,7 +53,6 @@ const Index = () => {
         />
       </motion.div>
 
-      {/* Map */}
       <div className="flex-1 relative">
         <MoroccoMap
           reports={reports}
@@ -92,7 +60,20 @@ const Index = () => {
           onRegionSelect={setSelectedRegion}
           onMapClick={handleMapClick}
           onReportSelect={handleReportClick}
+          showHeatmap={showHeatmap}
         />
+
+        {/* Heatmap Toggle */}
+        <button
+          onClick={() => setShowHeatmap((v) => !v)}
+          className={`absolute top-4 left-4 z-[1000] px-3 py-2 rounded-lg shadow-md border text-sm font-medium transition-colors ${
+            showHeatmap
+              ? "bg-destructive text-destructive-foreground border-destructive"
+              : "bg-card/90 backdrop-blur-sm text-foreground border-border hover:bg-accent"
+          }`}
+        >
+          🔥 {showHeatmap ? "إخفاء" : "خريطة حرارية"}
+        </button>
 
         {/* Mobile FAB */}
         <div className="md:hidden fixed bottom-6 right-6 z-[1000]">
@@ -105,7 +86,6 @@ const Index = () => {
         </div>
       </div>
 
-      {/* Report Form */}
       <ReportForm
         open={showReportForm}
         onClose={() => {
@@ -116,13 +96,14 @@ const Index = () => {
         selectedRegion={selectedRegion}
       />
 
-      {/* Report Detail */}
       <ReportDetailDialog
         report={selectedReport}
         open={!!selectedReport}
         onClose={() => setSelectedReport(null)}
         onVote={handleVote}
       />
+
+      <SiteBugReport />
     </div>
   );
 };
